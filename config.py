@@ -69,7 +69,7 @@ LEAD_BUTTON_TEXT = [
     "check availability", "confirm availability", "get e-price", "get eprice",
     "get today's price", "request info", "request more info", "ask a question",
     "get a quote", "request a quote", "unlock price", "get your price",
-    "contact us", "send message", "inquire",
+    "send us a message", "contact us", "send message", "inquire",
 ]
 
 # Text that means the dealership received the inquiry

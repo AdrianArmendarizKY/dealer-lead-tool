@@ -18,6 +18,7 @@ from playwright.sync_api import sync_playwright
 import config
 from inventory import find_inventory_page
 from vehicle import find_vehicle_page
+from lead_form import submit_lead
 
 OUTPUT_DIR = Path("output")
 
@@ -104,7 +105,18 @@ def run_one(browser, url, dry_run):
         save_screenshot(page, folder, "3_vehicle.png")
         print(f"  Vehicle page: {vehicle_url} (VIN {vin})")
 
-        # Stage 4 gets added here as we build it
+        # Stage 4: fill the lead form, submit it, and check for confirmation
+        outcome = submit_lead(page, vin, dry_run,
+                              lambda name: save_screenshot(page, folder, name))
+        result.update(outcome)
+        if outcome["confirmed"]:
+            result["stage_reached"] = "confirmed"
+        elif outcome["submitted"]:
+            result["stage_reached"] = "submitted"
+        elif outcome["form_found"]:
+            result["stage_reached"] = "form_filled"
+        print(f"  Form: {outcome['note']}")
+        print(f"  Result: {outcome['confirmation']}")
 
     except Exception as error:
         result["error"] = str(error).splitlines()[0]
@@ -134,6 +146,25 @@ def main():
             print(f"\n[{number}/{len(urls)}] {url}")
             results.append(run_one(browser, url, args.dry_run))
         browser.close()
+
+    # Summary table
+    print("\n" + "=" * 70)
+    for item in results:
+        if item["confirmed"]:
+            status = "CONFIRMED"
+        elif item["submitted"]:
+            status = "NO CONFIRM"
+        elif args.dry_run and item["stage_reached"] == "form_filled":
+            status = "DRY RUN OK"
+        else:
+            status = "FAILED"
+        print(f"{status:<11} {site_name(item['homepage']):<35} reached: {item['stage_reached']}")
+    confirmed = sum(1 for item in results if item["confirmed"])
+    if args.dry_run:
+        ready = sum(1 for item in results if item["stage_reached"] == "form_filled")
+        print(f"\nDry run: {ready}/{len(results)} forms found and filled (nothing submitted)")
+    else:
+        print(f"\n{confirmed}/{len(results)} submissions confirmed by the site")
 
     OUTPUT_DIR.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")

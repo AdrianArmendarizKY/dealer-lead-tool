@@ -4,6 +4,7 @@ __pycache__/
 
 # Screenshots and run results (generated each run)
 output/
+debug_*.png
 
 # Personal settings (test email, phone)
 .env
