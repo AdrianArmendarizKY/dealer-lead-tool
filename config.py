@@ -84,3 +84,12 @@ CONFIRMATION_TEXT = [
 # ---------------------------------------------------------------
 PAGE_TIMEOUT_MS = 30000  # longest we wait for a page to load
 SHORT_WAIT_MS = 3000     # pause for pop-ups and forms to appear
+
+# ---------------------------------------------------------------
+# Pop-ups: buttons that close cookie banners, tried in this order
+# ---------------------------------------------------------------
+# "Deny/reject" choices come first so the tool shares as little data as possible
+POPUP_BUTTON_TEXT = [
+    "deny", "reject", "decline", "no thanks", "close", "dismiss",
+    "accept", "allow all", "agree", "got it", "ok",
+]

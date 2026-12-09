@@ -17,6 +17,7 @@ from playwright.sync_api import sync_playwright
 
 import config
 from inventory import find_inventory_page
+from vehicle import find_vehicle_page
 
 OUTPUT_DIR = Path("output")
 
@@ -62,6 +63,7 @@ def run_one(browser, url, dry_run):
         "homepage": url,
         "inventory_page": None,
         "vehicle_page": None,
+        "vin": None,
         "submitted": False,
         "confirmed": False,
         "stage_reached": "start",
@@ -92,7 +94,17 @@ def run_one(browser, url, dry_run):
         save_screenshot(page, folder, "2_inventory.png")
         print(f"  Inventory page: {inventory_url}")
 
-        # Stages 3-4 get added here as we build them
+        # Stage 3: pick a vehicle and open its details page
+        vehicle_url, vin = find_vehicle_page(page, inventory_url)
+        if not vehicle_url:
+            raise RuntimeError("Could not open a vehicle details page")
+        result["vehicle_page"] = vehicle_url
+        result["vin"] = vin
+        result["stage_reached"] = "vehicle"
+        save_screenshot(page, folder, "3_vehicle.png")
+        print(f"  Vehicle page: {vehicle_url} (VIN {vin})")
+
+        # Stage 4 gets added here as we build it
 
     except Exception as error:
         result["error"] = str(error).splitlines()[0]

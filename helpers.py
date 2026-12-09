@@ -38,12 +38,39 @@ def find_vins(text):
     return found
 
 
+def dismiss_popups(page):
+    """Close cookie banners and pop-ups that can cover buttons.
+    Tries 'deny/reject' choices first (see POPUP_BUTTON_TEXT in config.py)."""
+    clicked = 0
+    for phrase in config.POPUP_BUTTON_TEXT:
+        pattern = re.compile(rf"\b{re.escape(phrase)}\b", re.IGNORECASE)
+        buttons = page.get_by_role("button", name=pattern)
+        try:
+            count = min(buttons.count(), 3)
+        except Exception:
+            continue
+        for index in range(count):
+            button = buttons.nth(index)
+            try:
+                if button.is_visible():
+                    button.click(timeout=2000)
+                    page.wait_for_timeout(500)
+                    clicked += 1
+                    break
+            except Exception:
+                continue
+        if clicked >= 2:  # one banner plus one promo pop-up is plenty
+            break
+    return clicked
+
+
 def open_page(page, url):
-    """Go to a URL and give its JavaScript time to finish building the page."""
+    """Go to a URL, give its JavaScript time to build the page, then clear pop-ups."""
     response = page.goto(url, wait_until="domcontentloaded")
     try:
         page.wait_for_load_state("networkidle", timeout=10000)
     except Exception:
         pass  # some sites never go fully quiet; that's okay
     page.wait_for_timeout(config.SHORT_WAIT_MS)
+    dismiss_popups(page)
     return response
