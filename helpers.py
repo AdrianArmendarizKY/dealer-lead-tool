@@ -1,0 +1,49 @@
+"""
+Small shared tools used by more than one stage.
+"""
+import re
+
+import config
+
+VIN_REGEX = re.compile(config.VIN_PATTERN, re.IGNORECASE)
+
+# Each VIN character is converted to a number for the check-digit math
+VIN_VALUES = {
+    **{str(digit): digit for digit in range(10)},
+    "A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "F": 6, "G": 7, "H": 8,
+    "J": 1, "K": 2, "L": 3, "M": 4, "N": 5, "P": 7, "R": 9,
+    "S": 2, "T": 3, "U": 4, "V": 5, "W": 6, "X": 7, "Y": 8, "Z": 9,
+}
+VIN_WEIGHTS = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2]
+
+
+def is_valid_vin(vin):
+    """True if the 9th character matches the VIN check-digit math."""
+    vin = vin.upper()
+    if len(vin) != 17 or any(char not in VIN_VALUES for char in vin):
+        return False
+    total = sum(VIN_VALUES[char] * weight for char, weight in zip(vin, VIN_WEIGHTS))
+    remainder = total % 11
+    expected = "X" if remainder == 10 else str(remainder)
+    return vin[8] == expected
+
+
+def find_vins(text):
+    """Return every real VIN found in a piece of text, in order, without repeats."""
+    found = []
+    for match in VIN_REGEX.findall(text):
+        vin = match.upper()
+        if is_valid_vin(vin) and vin not in found:
+            found.append(vin)
+    return found
+
+
+def open_page(page, url):
+    """Go to a URL and give its JavaScript time to finish building the page."""
+    response = page.goto(url, wait_until="domcontentloaded")
+    try:
+        page.wait_for_load_state("networkidle", timeout=10000)
+    except Exception:
+        pass  # some sites never go fully quiet; that's okay
+    page.wait_for_timeout(config.SHORT_WAIT_MS)
+    return response

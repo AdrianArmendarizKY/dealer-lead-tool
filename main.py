@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 import config
+from inventory import find_inventory_page
 
 OUTPUT_DIR = Path("output")
 
@@ -82,7 +83,16 @@ def run_one(browser, url, dry_run):
         result["stage_reached"] = "homepage"
         print(f"  Homepage loaded: {page.title()}")
 
-        # Stages 2-4 get added here as we build them
+        # Stage 2: find the new-inventory page
+        inventory_url = find_inventory_page(page, url)
+        if not inventory_url:
+            raise RuntimeError("Could not find a new-inventory page")
+        result["inventory_page"] = inventory_url
+        result["stage_reached"] = "inventory"
+        save_screenshot(page, folder, "2_inventory.png")
+        print(f"  Inventory page: {inventory_url}")
+
+        # Stages 3-4 get added here as we build them
 
     except Exception as error:
         result["error"] = str(error).splitlines()[0]
