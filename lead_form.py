@@ -77,6 +77,13 @@ def find_lead_form(page):
     return None
 
 
+def words_pattern(words):
+    """Build a pattern that matches text containing every word start, in any order.
+    ["send", "message"] matches "Send Message" and "Send Us a Message"."""
+    lookaheads = "".join(rf"(?=.*\b{re.escape(word)})" for word in words)
+    return re.compile(lookaheads, re.IGNORECASE | re.DOTALL)
+
+
 CLICKABLE = "button, a, [role='button'], input[type='button'], input[type='submit']"
 
 
@@ -85,7 +92,8 @@ def click_phrase(page, phrase):
     Tries the browser's button/link roles first, then falls back to matching visible
     text, because many sites use <a> tags with no address as buttons, and the
     browser doesn't count those as buttons or links."""
-    pattern = re.compile(re.escape(phrase), re.IGNORECASE)
+    words = phrase.split() if isinstance(phrase, str) else phrase
+    pattern = words_pattern(words)
     searches = [
         page.get_by_role("button", name=pattern),
         page.get_by_role("link", name=pattern),
@@ -115,8 +123,8 @@ def open_lead_form(page, vin):
         return form, "form already on page"
 
     vehicle_url = page.url
-    for phrase in config.LEAD_BUTTON_TEXT:
-        if not click_phrase(page, phrase):
+    for words in config.LEAD_BUTTON_WORDS:
+        if not click_phrase(page, words):
             continue
         # If the button left this car's page for a general page, go back and try another
         if page.url != vehicle_url and vin and vin.lower() not in page.url.lower():
@@ -124,7 +132,7 @@ def open_lead_form(page, vin):
             continue
         form = find_lead_form(page)
         if form:
-            return form, f'opened with the "{phrase}" button'
+            return form, f'opened with a button matching "{' '.join(words)}"'
         page.keyboard.press("Escape")  # close a pop-up that had no usable form
     return None, "no lead form found"
 

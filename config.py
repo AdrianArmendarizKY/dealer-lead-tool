@@ -65,11 +65,17 @@ VEHICLE_PAGE_URL_HINTS = ["vehicle-details", "/vdp", "/new/", "detail", "/invent
 # Stage 4: lead form buttons and confirmation messages
 # ---------------------------------------------------------------
 # Buttons that open a lead form on a vehicle page
-LEAD_BUTTON_TEXT = [
-    "check availability", "confirm availability", "get e-price", "get eprice",
-    "get today's price", "request info", "request more info", "ask a question",
-    "get a quote", "request a quote", "unlock price", "get your price",
-    "send us a message", "contact us", "send message", "inquire",
+LEAD_BUTTON_WORDS = [
+    ["avail"],              # Check Availability, Is This Available?
+    ["request", "info"],    # Request Info, Request More Information
+    ["question"],           # Ask a Question
+    ["quote"],              # Get a Quote
+    ["message"],            # Send Us a Message
+    ["inquir"],             # Inquire, Inquiry
+    ["interest"],           # I'm Interested
+    ["unlock"],             # Unlock Price, Unlock Discount
+    ["price"],              # Get e-Price, Get Today's Price, Out the Door Price
+    ["contact"],            # Contact Us (last: often a general page)
 ]
 
 # Text that means the dealership received the inquiry
