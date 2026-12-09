@@ -1,0 +1,86 @@
+"""
+Settings for the dealer lead tool.
+
+TEST_CONTACT is the fake customer typed into each lead form.
+Personal details (email, phone) are loaded from a private .env file.
+Everything below it is the list of "clues" the tool uses to recognize
+pages, links, and buttons on dealership websites.
+"""
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()  # reads TEST_EMAIL and TEST_PHONE from .env
+
+# ---------------------------------------------------------------
+# Test customer details typed into the lead form
+# ---------------------------------------------------------------
+TEST_CONTACT = {
+    "first_name": "Test",
+    "last_name": "Lead",
+    "full_name": "Test Lead",
+    "email": os.getenv("TEST_EMAIL", "test@example.com").strip(),
+    "phone": os.getenv("TEST_PHONE", "").strip(),
+    "zip": "60018",
+    "message": "Automated test submission - please disregard.",
+}
+
+# ---------------------------------------------------------------
+# Stage 2: clues that a link leads to NEW vehicle inventory
+# ---------------------------------------------------------------
+NEW_INVENTORY_LINK_TEXT = [
+    "new inventory", "new vehicles", "shop new", "new cars", "search new",
+    "view new", "all new", "new vehicle inventory",
+]
+
+NEW_INVENTORY_URL_HINTS = [
+    "new-inventory", "new-vehicles", "searchnew", "inventory/new",
+    "new-cars", "/new/", "type=new", "condition=new",
+]
+
+# Common inventory addresses to try directly if no link is found
+NEW_INVENTORY_FALLBACK_PATHS = [
+    "/new-inventory/index.htm",  # Dealer.com sites
+    "/new-vehicles/",            # Dealer Inspire sites
+    "/searchnew.aspx",           # DealerOn sites
+    "/inventory/new",
+    "/new-inventory/",
+]
+
+# Words that mean a link is NOT new inventory
+EXCLUDE_WORDS = [
+    "used", "pre-owned", "preowned", "certified", "cpo",
+    "service", "parts", "finance", "trade",
+]
+
+# ---------------------------------------------------------------
+# Stage 3: clues that a link leads to a single vehicle's page
+# ---------------------------------------------------------------
+# A VIN is 17 letters/numbers and never uses I, O, or Q
+VIN_PATTERN = r"\b[A-HJ-NPR-Z0-9]{17}\b"
+
+VEHICLE_PAGE_URL_HINTS = ["vehicle-details", "/vdp", "/new/", "detail", "/inventory/"]
+
+# ---------------------------------------------------------------
+# Stage 4: lead form buttons and confirmation messages
+# ---------------------------------------------------------------
+# Buttons that open a lead form on a vehicle page
+LEAD_BUTTON_TEXT = [
+    "check availability", "confirm availability", "get e-price", "get eprice",
+    "get today's price", "request info", "request more info", "ask a question",
+    "get a quote", "request a quote", "unlock price", "get your price",
+    "contact us", "send message", "inquire",
+]
+
+# Text that means the dealership received the inquiry
+CONFIRMATION_TEXT = [
+    "thank you", "thanks for", "we have received", "we've received",
+    "received your", "submission was successful", "successfully submitted",
+    "will be in touch", "will contact you", "someone will",
+]
+
+# ---------------------------------------------------------------
+# Timing (in milliseconds)
+# ---------------------------------------------------------------
+PAGE_TIMEOUT_MS = 30000  # longest we wait for a page to load
+SHORT_WAIT_MS = 3000     # pause for pop-ups and forms to appear
