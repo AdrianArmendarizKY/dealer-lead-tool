@@ -1,0 +1,9 @@
+# EDGE: deliberately unusual sites (scored separately)
+https://kiademo.dealerinspire.com       # Platform demo site - safest place for a live test
+https://www.ferrarilakeforest.com       # Exotic, tiny inventory
+https://www.mclarenchicago.com          # Exotic, custom site
+https://downtownchicago.porsche.com     # Carmaker-run platform
+https://www.oakparkgenesis.com          # Newer luxury brand (least verified)
+https://www.billkay.com                 # Multi-brand dealer group site
+https://www.bobridings.com              # Rural downstate dealer
+https://www.carmax.com                  # Used-only - should fail clearly at Stage 2

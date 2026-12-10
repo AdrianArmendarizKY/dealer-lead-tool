@@ -1,0 +1,38 @@
+# CORE: typical franchise dealers (benchmark for the 7/10 target)
+
+# --- Chicago area ---
+https://www.hondaoflisle.com            # Honda - baseline, already passing
+https://www.toyotaofnaperville.com      # Toyota
+https://www.packeywebbford.com          # Ford - family-owned
+https://www.berwynkia.com               # Kia - .aspx-style pages
+https://www.mcgrathkiaofhighlandpark.com # Kia - McGrath group
+https://www.rosenhyundai.com            # Hyundai - .htm-style pages
+https://www.grandsubaru.com             # Subaru
+https://www.mullersubaru.com            # Subaru - different URL style
+https://www.theautobarnsubaru.com       # Subaru - Autobarn group
+https://www.nissanchicago.com           # Nissan - Berman group, custom site
+https://www.arlingtonnissan.com         # Nissan - Bob Rohrman group
+https://www.starnissan.com              # Nissan
+https://www.zeiglerchryslerdodge.com    # Chrysler/Dodge/Jeep/Ram - Zeigler group
+https://www.perillobmw.com              # BMW - /inventory/new style
+https://www.knauzbmw.com                # BMW - .htm style
+
+# --- National: Northeast ---
+https://www.herbchambers.com            # MA/RI - Herb Chambers group site
+https://www.manchesterhonda.com         # CT - Clear Automotive Group (least verified)
+
+# --- National: Northwest ---
+https://www.pierrefordofseattle.com     # WA - .htm style
+https://www.fordofkirkland.com          # WA - searchnew.aspx style
+
+# --- National: Southeast ---
+https://www.hendrickcars.com            # NC - Hendrick group site (Dealer.com)
+https://www.autonation.com/dealers/toyota-pinellas-park-fl  # FL - AutoNation corporate platform
+
+# --- National: Southwest ---
+https://www.americantoyota.com          # NM - Larry H. Miller / Asbury
+https://earnhardt.com/dealer-earnhardt-ford-chandler-az  # AZ - Earnhardt group site
+
+# --- National: Texas / South Central ---
+https://www.group1toyotasouthwesthouston.com  # TX - Group 1, VIN in vehicle URLs
+https://www.sewell.com                  # TX - Sewell group site, VIN in vehicle URLs

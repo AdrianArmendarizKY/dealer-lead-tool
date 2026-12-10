@@ -43,6 +43,184 @@ def open_vehicle_page(page, url):
     return vins_on_page[0] if vins_on_page else None
 
 
+CLICK_INTO_VEHICLE_JS = """
+(vin) => {
+    const vinUpper = vin.toUpperCase();
+
+    const isHidden = (el) => {
+        if (!el) return true;
+        try {
+            if (el.closest('[class*=\"acsb\"], [aria-hidden=\"true\"], .sr-only, .acsb-sr-only')) return true;
+        } catch (e) {}
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return true;
+        const s = getComputedStyle(el);
+        if (s.visibility === 'hidden' || s.display === 'none' || parseFloat(s.opacity || '1') === 0) return true;
+        return false;
+    };
+
+    // Most specific VISIBLE element whose content holds this VIN
+    let target = null;
+    for (const el of document.querySelectorAll('*')) {
+        if (isHidden(el)) continue;
+        if (!(el.outerHTML || '').toUpperCase().includes(vinUpper)) continue;
+        let childHas = false;
+        for (const c of el.children) {
+            if (!isHidden(c) && (c.outerHTML || '').toUpperCase().includes(vinUpper)) { childHas = true; break; }
+        }
+        if (!childHas) { target = el; break; }
+    }
+    if (!target) return false;
+
+    const isFilterLink = (el) => {
+        if (el.tagName !== 'A') return false;
+        const h = el.getAttribute('href') || '';
+        if (h.toUpperCase().includes(vinUpper)) return false;
+        const low = h.toLowerCase();
+        if (low.includes('paymenttype=') || low.includes('years=') ||
+            low.includes('instock=') || low.includes('intransit=')) return true;
+        if (low.includes('/inventory/')) {
+            const after = (low.split('?')[0].split('#')[0].split('/inventory/')[1] || '');
+            if (after.split('/').filter(Boolean).length >= 3) return true;
+        }
+        return false;
+    };
+    const isClickable = (el) => {
+        if (!el || el === document.body) return false;
+        if (isHidden(el)) return false;
+        if (isFilterLink(el)) return false;
+        if (el.tagName === 'A' && el.getAttribute('href')) return true;
+        if (el.tagName === 'BUTTON') return true;
+        const role = el.getAttribute('role');
+        if (role === 'button' || role === 'link') return true;
+        if (el.hasAttribute('onclick')) return true;
+        try { if (getComputedStyle(el).cursor === 'pointer') return true; } catch (e) {}
+        return false;
+    };
+
+    // Nearest clickable ancestor (the card is usually clickable)
+    let node = target, levels = 0;
+    while (node && node !== document.body && levels < 12) {
+        if (isClickable(node)) { node.setAttribute('data-claude-vehicle', '1'); return true; }
+        node = node.parentElement; levels++;
+    }
+
+    // A clickable control inside the card (skip filter links)
+    let card = target;
+    for (let i = 0; i < 5 && card.parentElement && card.parentElement !== document.body; i++) card = card.parentElement;
+    for (const c of card.querySelectorAll("a[href], button, [role='button'], [role='link'], [onclick]")) {
+        if (isClickable(c)) { c.setAttribute('data-claude-vehicle', '1'); return true; }
+    }
+
+    // Last resort: mark a card-sized block and let the click fire its JS handler
+    let big = target, lvl2 = 0;
+    while (big && big !== document.body && lvl2 < 10) {
+        const r = big.getBoundingClientRect();
+        if (r.height >= 150 && r.width >= 150 && r.width <= window.innerWidth * 0.9) {
+            big.setAttribute('data-claude-vehicle', '1');
+            return true;
+        }
+        big = big.parentElement; lvl2++;
+    }
+    return false;
+}
+"""
+
+
+def clear_markers(page):
+    """Remove vehicle markers left over from a previous attempt."""
+    try:
+        page.eval_on_selector_all(
+            "[data-claude-vehicle]",
+            "els => els.forEach(e => e.removeAttribute('data-claude-vehicle'))",
+        )
+    except Exception:
+        pass
+
+
+def looks_like_vehicle_page(page, vin, listing_vin_count):
+    """True only if we landed on a single-vehicle page, not another listing."""
+    url = page.url or ""
+    low = url.lower()
+    if vin in find_vins(url):
+        return True
+    page_vins = list(dict.fromkeys(find_vins(page.content())))
+    if vin not in page_vins:
+        return False
+    # A details-style URL (viewdetails, vehicle-details, ...) that isn't a listing.
+    path = low.split("?")[0]
+    if (any(hint in low for hint in config.VEHICLE_PAGE_URL_HINTS)
+            and "/inventory/new" not in path and "/inventory/used" not in path):
+        return True
+    # Otherwise: a details page shows one car; a listing shows many.
+    return len(page_vins) <= max(3, listing_vin_count // 4)
+
+
+def best_vehicle_link(page, base_url):
+    """Return a link on the current page that points at ONE car (VIN in the URL)."""
+    best, best_points = None, 0
+    for link in collect_links(page):
+        href = link["href"].split("#")[0]
+        if not href.startswith("http") or not same_site(href, base_url):
+            continue
+        points = score_vehicle_link(href, base_url)
+        if points > best_points:
+            best_points, best = points, href
+    return best if best_points >= 20 else None
+
+
+def open_vehicle_by_click(page, inventory_url):
+    """Fallback for click-only tiles. Some sites nest a model grid -> model
+    listing -> vehicle page. At each level we first try a real per-car link,
+    then fall back to clicking a tile to drill one level deeper."""
+    if page.url.rstrip("/") != inventory_url.rstrip("/"):
+        open_page(page, inventory_url)
+    current_url = inventory_url
+
+    for level in range(3):
+        # 1. If this page exposes a real per-car link, just open it.
+        link = best_vehicle_link(page, current_url)
+        if link:
+            print("    Stage 3: opening a vehicle link from the listing", flush=True)
+            vin = open_vehicle_page(page, link)
+            if vin and looks_like_vehicle_page(page, vin, 1):
+                return page.url, vin
+            open_page(page, current_url)
+
+        # 2. Otherwise click a tile to navigate into the car or a narrower listing.
+        vins = list(dict.fromkeys(find_vins(page.content())))
+        count = len(vins)
+        if not count:
+            break
+        print(f"    Stage 3: {count} vehicles on this page; clicking in (pass {level + 1})", flush=True)
+        progressed = False
+        for vin in vins[:8]:
+            clear_markers(page)
+            start_url = page.url
+            if not page.evaluate(CLICK_INTO_VEHICLE_JS, vin):
+                continue
+            try:
+                page.locator("[data-claude-vehicle='1']").first.click(timeout=5000)
+            except Exception:
+                open_page(page, current_url)
+                continue
+            page.wait_for_timeout(config.SHORT_WAIT_MS)
+            if page.url == start_url:
+                continue
+            if looks_like_vehicle_page(page, vin, count):
+                return page.url, vin
+            new_vins = list(dict.fromkeys(find_vins(page.content())))
+            if 0 < len(new_vins) < count:
+                print(f"    Stage 3: drilled into a narrower listing ({len(new_vins)} vehicles)", flush=True)
+                current_url = page.url
+                progressed = True
+                break
+            open_page(page, current_url)
+        if not progressed:
+            break
+    return None, None
+
+
 def find_vehicle_page(page, inventory_url):
     """Open the first vehicle from the listing. Return (url, vin), or (None, None)."""
     scores = {}
@@ -61,4 +239,6 @@ def find_vehicle_page(page, inventory_url):
         vin = open_vehicle_page(page, url)
         if vin:
             return page.url, vin
-    return None, None
+
+    # Fallback: cars are click-only tiles with no real links
+    return open_vehicle_by_click(page, inventory_url)

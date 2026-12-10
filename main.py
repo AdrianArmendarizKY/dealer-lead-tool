@@ -38,7 +38,8 @@ def read_urls(args):
     urls = list(args.urls)
     if args.file:
         lines = Path(args.file).read_text().splitlines()
-        urls += [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+        # Ignore blank lines and anything after a "#" (used for notes)
+        urls += [line.split("#")[0].strip() for line in lines if line.split("#")[0].strip()]
     if not urls:
         sys.exit("Give at least one dealership homepage URL, or --file with a list of URLs.")
     # Add https:// if someone typed just the domain
