@@ -169,6 +169,87 @@ def best_vehicle_link(page, base_url):
     return best if best_points >= 20 else None
 
 
+TILE_JS = """() => {
+    document.querySelectorAll('[data-claude-tile]').forEach(e => e.removeAttribute('data-claude-tile'));
+    const clickable = (el) => {
+        if (el.tagName === 'A' || el.tagName === 'BUTTON') return true;
+        const role = el.getAttribute('role');
+        if (role === 'button' || role === 'link') return true;
+        if (el.hasAttribute('onclick')) return true;
+        try { return getComputedStyle(el).cursor === 'pointer'; } catch (e) { return false; }
+    };
+    const cardSized = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.width >= 150 && r.height >= 150 && r.width <= window.innerWidth * 0.9 && r.height <= 1200;
+    };
+    const inChrome = (el) => !!el.closest('header, nav, footer');
+    const climb = (start) => {
+        let n = start, lv = 0;
+        while (n && n !== document.body && lv < 8) {
+            if (clickable(n)) return n;
+            n = n.parentElement; lv++;
+        }
+        return null;
+    };
+    const found = new Set();
+
+    // 1. Car photos: <img> tags OR CSS background images
+    for (const el of document.querySelectorAll('img, div, a, span, section')) {
+        if (inChrome(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 120 || r.height < 60) continue;
+        const isPhoto = el.tagName === 'IMG' ||
+            (getComputedStyle(el).backgroundImage || 'none') !== 'none';
+        if (!isPhoto) continue;
+        const card = climb(el);
+        if (card && cardSized(card)) found.add(card);
+    }
+
+    // 2. Card-sized elements that declare themselves links/buttons but have no address
+    for (const el of document.querySelectorAll('[role="link"], [role="button"]')) {
+        if (inChrome(el) || el.getAttribute('href')) continue;
+        if (cardSized(el)) found.add(el);
+    }
+
+    // Keep only the outermost card when one candidate sits inside another
+    const all = Array.from(found);
+    const list = all.filter(el => !all.some(o => o !== el && o.contains(el)));
+    list.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+    list.slice(0, 6).forEach((el, i) => el.setAttribute('data-claude-tile', String(i)));
+    return Math.min(list.length, 6);
+}"""
+
+
+def open_vehicle_by_tile(page, listing_url):
+    """For listings that hide the VIN on their tiles: click photo tiles one at a time
+    and accept a landing page only if its address carries a valid VIN."""
+    if page.url != listing_url:
+        open_page(page, listing_url)
+    count = page.evaluate(TILE_JS)
+    print(f"    Stage 3: no VINs shown on the tiles; trying {count} photo tiles", flush=True)
+    for index in range(count):
+        start_url = page.url
+        target = page.locator(f"[data-claude-tile='{index}']").first
+        try:
+            target.click(timeout=5000)
+        except Exception:
+            try:
+                target.evaluate("el => el.click()")
+            except Exception:
+                continue
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=15000)
+        except Exception:
+            pass
+        page.wait_for_timeout(config.SHORT_WAIT_MS)
+        vins = find_vins(page.url or "")
+        if page.url != start_url and vins:
+            return page.url, vins[0]
+        open_page(page, listing_url)   # not a car page: go back and try the next tile
+        page.evaluate(TILE_JS)         # markers are lost on reload, so mark again
+    return None, None
+
+
 def open_vehicle_by_click(page, inventory_url):
     """Fallback for click-only tiles. Some sites nest a model grid -> model
     listing -> vehicle page. At each level we first try a real per-car link,
@@ -217,6 +298,9 @@ def open_vehicle_by_click(page, inventory_url):
                 break
             open_page(page, current_url)
         if not progressed:
+            url, vin = open_vehicle_by_tile(page, current_url)
+            if url:
+                return url, vin
             break
     return None, None
 
