@@ -1,0 +1,13 @@
+https://www.hondaoflisle.com              # Dealer.com /viewdetails, "avail" button
+https://www.perillobmw.com                # model grid -> drill-down
+https://www.toyotaofnaperville.com        # SmartPath photo-tile fallback
+https://www.mcgrathkiaofhighlandpark.com  # Team Velocity, div button, "ask"
+https://www.zeiglerchryslerdodge.com      # image buttons, form-link fallback
+https://www.packeywebbford.com            # Dealer Inspire, "message"
+https://www.berwynkia.com                 # DealerOn
+https://www.grandsubaru.com               # Dealer.com .htm, form already on page
+https://www.sewell.com                    # opens via "contact" (enquir must not interfere)
+https://downtownchicago.porsche.com       # cross-site inventory rule
+https://www.mclarenchicago.com            # VIN-less listing, "enquir"
+https://www.ferrarilakeforest.com         # used redirect, should be REFUSED
+https://www.billkay.com                   # bot protection, should be BLOCKED

@@ -81,6 +81,7 @@ LEAD_BUTTON_WORDS = [
     ["price"],              # Get e-Price, Get Today's Price, Out the Door Price
     ["ask"],               # Ask About This Vehicle, Ask a Question
     ["detail"],            # Get More Details (opens an inquiry form)
+    ["enquir"],            # Make an Enquiry, Enquire Now (British spelling)
     ["contact"],            # Contact Us (last: often a general page)
 ]
 
