@@ -239,6 +239,15 @@ def try_form_links(page, vehicle_url):
     return None
 
 
+def reset_page(page, url):
+    """Reload the vehicle page. Returns False if the site stopped responding."""
+    try:
+        open_page(page, url)
+        return True
+    except Exception:
+        return False
+
+
 def open_lead_form(page, vin):
     """Return (form, how_it_was_found), or (None, reason)."""
     form = find_lead_form(page)
@@ -246,11 +255,13 @@ def open_lead_form(page, vin):
         return form, "form already on page"
 
     vehicle_url = page.url
+    stalled = False
     for words in config.LEAD_BUTTON_WORDS:
         # Start each attempt from a clean page: a previous click may have opened a
         # modal/overlay (a concierge menu or chat) that Escape won't reliably close.
-        if page.url != vehicle_url:
-            open_page(page, vehicle_url)
+        if page.url != vehicle_url and not reset_page(page, vehicle_url):
+            stalled = True
+            break
         if not click_phrase(page, words):
             continue
         # If the button left this car's page for a general page, reset and try another
@@ -259,8 +270,15 @@ def open_lead_form(page, vin):
         form = find_lead_form(page)
         if form:
             return form, f'opened with a button matching "{' '.join(words)}"'
-        open_page(page, vehicle_url)  # reload to clear any modal before the next try
-    form = try_form_links(page, vehicle_url)
+        if not reset_page(page, vehicle_url):  # reload to clear any modal before the next try
+            stalled = True
+            break
+    if stalled:
+        return None, "vehicle page stopped responding while trying buttons"
+    try:
+        form = try_form_links(page, vehicle_url)
+    except Exception:
+        form = None
     if form:
         return form, "opened with a button that links to a form"
     return None, "no lead form found"
