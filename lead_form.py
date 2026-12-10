@@ -22,7 +22,12 @@ EMAIL_FIELDS = ("input[type='email'], input[name*='email' i], "
                 "input[id*='email' i], input[placeholder*='email' i]")
 SKIP_FORM_WORDS = ["social security", "ssn", "date of birth", "monthly income", "password"]
 CONSENT_WORDS = re.compile(r"agree|consent|terms|privacy|acknowledge", re.IGNORECASE)
-SUBMIT_WORDS = re.compile(r"submit|send|request|get|check|confirm|contact|inquire|unlock", re.IGNORECASE)
+# Optional opt-ins the test contact must NOT be signed up for
+MARKETING_WORDS = re.compile(r"marketing|promotional|newsletter|text message|sms|subscribe|special offers",
+                             re.IGNORECASE)
+SUBMIT_WORDS = re.compile(r"submit|send|request|get|check|confirm|contact|inquire|enquir|unlock|verify|avail",
+                          re.IGNORECASE)
+SKIP_BUTTON_WORDS = re.compile(r"close|cancel|back|reset|clear", re.IGNORECASE)
 CONFIRM_URL = re.compile(r"thank|confirm|success", re.IGNORECASE)
 ERROR_WORDS = re.compile(r"required|invalid|please enter|please provide|not valid", re.IGNORECASE)
 
@@ -336,7 +341,11 @@ def fill_form(form):
 
             # Checkboxes are often styled to look custom, so the real box may be invisible
             if kind == "checkbox":
-                if info["required"] or CONSENT_WORDS.search(info["hint"]):
+                # Tick a box only if the form requires it, or it is a plain terms/privacy
+                # acknowledgement. Never opt the test contact into marketing texts or emails.
+                plain_consent = (CONSENT_WORDS.search(info["hint"])
+                                 and not MARKETING_WORDS.search(info["hint"]))
+                if info["required"] or plain_consent:
                     try:
                         field.check(timeout=2000)
                     except Exception:
@@ -374,17 +383,44 @@ def fill_form(form):
 # ---------------------------------------------------------------
 # Submitting and checking for confirmation
 # ---------------------------------------------------------------
+def button_label(button):
+    """The words on a button (its text, value or accessible name)."""
+    try:
+        text = (button.inner_text(timeout=1000) or button.get_attribute("value")
+                or button.get_attribute("aria-label") or "")
+        return " ".join(text.split())
+    except Exception:
+        return ""
+
+
 def find_submit_button(form):
-    """Find the form's submit button."""
-    for locator in (form.locator("button[type='submit'], input[type='submit']"),
-                    form.get_by_role("button", name=SUBMIT_WORDS)):
-        try:
-            for index in range(min(locator.count(), 5)):
-                button = locator.nth(index)
-                if button.is_visible():
-                    return button
-        except Exception:
-            continue
+    """Find the form's submit button. Look inside the form first. Many pop-up forms put the
+    button in the pop-up's footer, just outside the form, so then look inside the pop-up.
+    Without a pop-up, look only two levels up, so we never re-click the page's own opener."""
+    scopes = [form]
+    try:
+        # Prefer a real dialog (role/aria-modal). A class with "modal" in it is often an
+        # inner wrapper like "modal-body" that leaves out the footer holding the button.
+        dialog = form.locator("xpath=ancestor::*[@role='dialog' or @aria-modal='true'][1]")
+        if not dialog.count():
+            dialog = form.locator("xpath=ancestor::*[contains(@class,'modal-content') "
+                                  "or contains(@class,'modal-dialog')][1]")
+        if dialog.count():
+            scopes.append(dialog)
+        else:
+            scopes += [form.locator("xpath=.."), form.locator("xpath=../..")]
+    except Exception:
+        pass
+    for scope in scopes:
+        for locator in (scope.locator("button[type='submit'], input[type='submit']"),
+                        scope.get_by_role("button", name=SUBMIT_WORDS)):
+            try:
+                for index in range(min(locator.count(), 5)):
+                    button = locator.nth(index)
+                    if button.is_visible() and not SKIP_BUTTON_WORDS.search(button_label(button)):
+                        return button
+            except Exception:
+                continue
     return None
 
 
@@ -422,16 +458,28 @@ def wait_for_confirmation(page, before_counts, before_url):
     return None
 
 
-def explain_no_confirmation(page, post_statuses):
-    """Give the most useful clue about why no confirmation appeared."""
+def safe_text(locator):
+    """Visible text of an element, or "" if it has disappeared."""
+    try:
+        return locator.inner_text(timeout=2000)
+    except Exception:
+        return ""
+
+
+def explain_no_confirmation(page, form, before_form_text, post_statuses):
+    """Give the most useful clue about why no confirmation appeared.
+    Error words are looked for only INSIDE the lead form, and only if they appeared
+    after Submit, so unrelated page text (e.g. a directions widget) can't mislead."""
     reasons = []
-    text = page_text(page)
-    error = ERROR_WORDS.search(text)
-    if error:
-        reasons.append(f'possible form error: "{snippet(text, error.group(0))}"')
     if any(word in frame.url for frame in page.frames
            for word in ("recaptcha", "hcaptcha", "turnstile")):
-        reasons.append("a CAPTCHA is on the page")
+        reasons.append("a CAPTCHA is on the page and may have rejected the automated submission")
+    form_text = safe_text(form).lower()
+    before = before_form_text.lower()
+    for match in ERROR_WORDS.finditer(form_text):
+        if match.group(0).lower() not in before:
+            reasons.append(f'possible form error: "{snippet(form_text, match.group(0).lower())}"')
+            break
     if post_statuses:
         reasons.append(f"server answered {post_statuses[-1]} but nothing appeared on screen")
     return "; ".join(reasons) or "no confirmation message appeared"
@@ -440,7 +488,7 @@ def explain_no_confirmation(page, post_statuses):
 def submit_lead(page, vin, dry_run, snap):
     """Run Stage 4. `snap` is a function that saves a screenshot by file name."""
     outcome = {"form_found": False, "submitted": False, "confirmed": False,
-               "confirmation": None, "note": None}
+               "confirmation": None, "note": None, "submit_button": None}
 
     form, how = open_lead_form(page, vin)
     if not form:
@@ -452,16 +500,23 @@ def submit_lead(page, vin, dry_run, snap):
     outcome["note"] = f"{how}; filled: {', '.join(filled) or 'nothing'}"
     snap("4_form_filled.png")
 
+    button = find_submit_button(form)
+    if button:
+        outcome["submit_button"] = button_label(button) or "(unlabeled button)"
     if dry_run:
-        outcome["confirmation"] = "dry run: form filled but not submitted"
+        if button:
+            outcome["confirmation"] = (f'dry run: form filled; would click '
+                                       f'"{outcome["submit_button"]}" (not clicked)')
+        else:
+            outcome["confirmation"] = "dry run: form filled, but no submit button found"
         return outcome
 
-    button = find_submit_button(form)
     if not button:
         outcome["confirmation"] = "no submit button found"
         return outcome
 
     before_counts = count_phrases(page_text(page))
+    before_form_text = safe_text(form)
     before_url = page.url
     post_statuses = []
 
@@ -471,7 +526,10 @@ def submit_lead(page, vin, dry_run, snap):
 
     page.on("response", record)
     try:
-        button.click(timeout=5000)
+        # click_element runs the button's own click if a pop-up (e.g. a promo) covers it.
+        # It acts on THIS button only, so it can never land on the pop-up instead.
+        if not click_element(button):
+            raise RuntimeError("could not click the submit button")
         outcome["submitted"] = True
         confirmation = wait_for_confirmation(page, before_counts, before_url)
     finally:
@@ -482,5 +540,5 @@ def submit_lead(page, vin, dry_run, snap):
         outcome["confirmed"] = True
         outcome["confirmation"] = confirmation
     else:
-        outcome["confirmation"] = explain_no_confirmation(page, post_statuses)
+        outcome["confirmation"] = explain_no_confirmation(page, form, before_form_text, post_statuses)
     return outcome

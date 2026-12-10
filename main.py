@@ -169,7 +169,7 @@ def main():
             status = "CONFIRMED"
         elif item["submitted"]:
             status = "NO CONFIRM"
-        elif args.dry_run and item["stage_reached"] == "form_filled":
+        elif args.dry_run and item["stage_reached"] == "form_filled" and item.get("submit_button"):
             status = "DRY RUN OK"
         elif item.get("blocked"):
             status = "BLOCKED"
@@ -178,8 +178,10 @@ def main():
         print(f"{status:<11} {site_name(item['homepage']):<35} reached: {item['stage_reached']}")
     confirmed = sum(1 for item in results if item["confirmed"])
     if args.dry_run:
-        ready = sum(1 for item in results if item["stage_reached"] == "form_filled")
-        print(f"\nDry run: {ready}/{len(results)} forms found and filled (nothing submitted)")
+        ready = sum(1 for item in results
+                    if item["stage_reached"] == "form_filled" and item.get("submit_button"))
+        print(f"\nDry run: {ready}/{len(results)} forms filled with a submit button ready "
+              f"(nothing submitted)")
     else:
         print(f"\n{confirmed}/{len(results)} submissions confirmed by the site")
     blocked = sum(1 for item in results if item.get("blocked"))
