@@ -4,7 +4,7 @@ Stage 2: starting from the homepage, find and open the NEW vehicle inventory pag
 from urllib.parse import urljoin, urlparse
 
 import config
-from helpers import find_vins, open_page
+from helpers import find_vins, is_used_url, open_page
 
 
 LINKS_JS = """links => links.map(a => ({
@@ -74,6 +74,8 @@ def is_inventory_page(page, url):
         return False
     if response is not None and response.status >= 400:
         return False
+    if is_used_url(page.url):
+        return False  # the address redirected us to used inventory
     return len(find_vins(page.content())) >= 2
 
 

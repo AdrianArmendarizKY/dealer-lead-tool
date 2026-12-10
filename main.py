@@ -19,6 +19,7 @@ import config
 from inventory import find_inventory_page
 from vehicle import find_vehicle_page
 from lead_form import submit_lead
+from helpers import blocked_reason
 
 OUTPUT_DIR = Path("output")
 
@@ -70,6 +71,7 @@ def run_one(browser, url, dry_run):
         "confirmed": False,
         "stage_reached": "start",
         "error": None,
+        "blocked": None,
     }
     folder = OUTPUT_DIR / site_name(url)
     folder.mkdir(parents=True, exist_ok=True)
@@ -86,6 +88,13 @@ def run_one(browser, url, dry_run):
         save_screenshot(page, folder, "1_homepage.png")
         result["stage_reached"] = "homepage"
         print(f"  Homepage loaded: {page.title()}")
+
+        # Bot protection: some checks clear on their own after a few seconds, so we
+        # wait once, like a person would. We never click, solve or work around them.
+        if blocked_reason(page):
+            page.wait_for_timeout(10000)
+            if blocked_reason(page):
+                raise RuntimeError("blocked")
 
         # Stage 2: find the new-inventory page
         inventory_url = find_inventory_page(page, url)
@@ -120,7 +129,12 @@ def run_one(browser, url, dry_run):
         print(f"  Result: {outcome['confirmation']}")
 
     except Exception as error:
-        result["error"] = str(error).splitlines()[0]
+        reason = blocked_reason(page)
+        if reason:
+            result["blocked"] = reason
+            result["error"] = f"blocked by bot protection ({reason})"
+        else:
+            result["error"] = str(error).splitlines()[0]
         save_screenshot(page, folder, "error.png")
         print(f"  Stopped with error: {result['error']}")
     finally:
@@ -157,6 +171,8 @@ def main():
             status = "NO CONFIRM"
         elif args.dry_run and item["stage_reached"] == "form_filled":
             status = "DRY RUN OK"
+        elif item.get("blocked"):
+            status = "BLOCKED"
         else:
             status = "FAILED"
         print(f"{status:<11} {site_name(item['homepage']):<35} reached: {item['stage_reached']}")
@@ -166,6 +182,9 @@ def main():
         print(f"\nDry run: {ready}/{len(results)} forms found and filled (nothing submitted)")
     else:
         print(f"\n{confirmed}/{len(results)} submissions confirmed by the site")
+    blocked = sum(1 for item in results if item.get("blocked"))
+    if blocked:
+        print(f"{blocked} site(s) showed bot protection: reported, not bypassed")
 
     OUTPUT_DIR.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")

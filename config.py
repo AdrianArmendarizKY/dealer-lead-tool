@@ -53,6 +53,10 @@ EXCLUDE_WORDS = [
     "service", "parts", "finance", "trade",
 ]
 
+# Whole words in a page ADDRESS that mean it is used inventory, not new
+# ("pre-owned" is joined to "preowned" before checking)
+USED_WORDS = ["used", "preowned", "certified", "cpo"]
+
 # ---------------------------------------------------------------
 # Stage 3: clues that a link leads to a single vehicle's page
 # ---------------------------------------------------------------
@@ -86,6 +90,18 @@ CONFIRMATION_TEXT = [
     "received your", "submission was successful", "successfully submitted",
     "will be in touch", "will contact you", "someone will",
 ]
+
+# ---------------------------------------------------------------
+# Bot protection: signs that a site showed a block screen.
+# The tool only DETECTS these and reports them. It never tries to get past them.
+# ---------------------------------------------------------------
+BLOCK_TITLES = ["just a moment", "attention required", "access denied",
+                "are you a robot", "security check"]
+BLOCK_TEXT = ["verify you are human", "checking your browser",
+              "checking if the site connection is secure", "you have been blocked",
+              "request unsuccessful", "access denied"]
+BLOCK_FRAME_HINTS = ["challenges.cloudflare.com", "captcha-delivery.com",
+                     "hcaptcha.com", "px-captcha"]
 
 # ---------------------------------------------------------------
 # Timing (in milliseconds)

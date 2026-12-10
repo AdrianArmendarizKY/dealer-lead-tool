@@ -5,7 +5,7 @@ import re
 from urllib.parse import urlparse
 
 import config
-from helpers import find_vins, open_page
+from helpers import find_vins, is_used_url, open_page
 from inventory import collect_links, same_site
 
 YEAR_REGEX = re.compile(r"20[2-3]\d")  # model years 2020-2039
@@ -140,6 +140,8 @@ def clear_markers(page):
 
 def looks_like_vehicle_page(page, vin, listing_vin_count):
     """True only if we landed on a single-vehicle page, not another listing."""
+    if is_used_url(page.url or ""):
+        return False
     url = page.url or ""
     low = url.lower()
     if vin in find_vins(url):
@@ -243,7 +245,7 @@ def open_vehicle_by_tile(page, listing_url):
             pass
         page.wait_for_timeout(config.SHORT_WAIT_MS)
         vins = find_vins(page.url or "")
-        if page.url != start_url and vins:
+        if page.url != start_url and vins and not is_used_url(page.url):
             return page.url, vins[0]
         open_page(page, listing_url)   # not a car page: go back and try the next tile
         page.evaluate(TILE_JS)         # markers are lost on reload, so mark again

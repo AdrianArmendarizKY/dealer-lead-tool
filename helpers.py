@@ -2,6 +2,7 @@
 Small shared tools used by more than one stage.
 """
 import re
+from urllib.parse import urlparse
 
 import config
 
@@ -36,6 +37,37 @@ def find_vins(text):
         if is_valid_vin(vin) and vin not in found:
             found.append(vin)
     return found
+
+
+def is_used_url(url):
+    """True if a page address marks it as used inventory (checked as whole words)."""
+    path = urlparse(url).path.lower().replace("pre-owned", "preowned")
+    words = set(re.split(r"[^a-z0-9]+", path))
+    return any(word in words for word in config.USED_WORDS)
+
+
+def blocked_reason(page):
+    """If the page is a bot-protection or access-denied screen, say which; otherwise None.
+    We only detect and report these. The tool never clicks, solves or works around them."""
+    try:
+        title = (page.title() or "").lower()
+        frames = " ".join(frame.url or "" for frame in page.frames).lower()
+        text = page.locator("body").inner_text(timeout=3000).lower()
+    except Exception:
+        return None
+    for phrase in config.BLOCK_TITLES:
+        if phrase in title:
+            return f'page titled "{page.title()}"'
+    # Challenge screens have very little text. Only check phrases and frames on short
+    # pages, so a normal page with a CAPTCHA inside a form isn't mislabeled.
+    if len(text) < 3000:
+        for hint in config.BLOCK_FRAME_HINTS:
+            if hint in frames:
+                return f"challenge from {hint}"
+        for phrase in config.BLOCK_TEXT:
+            if phrase in text:
+                return f'page says "{phrase}"'
+    return None
 
 
 def dismiss_popups(page):
