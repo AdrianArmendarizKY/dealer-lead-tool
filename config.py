@@ -75,6 +75,8 @@ LEAD_BUTTON_WORDS = [
     ["interest"],           # I'm Interested
     ["unlock"],             # Unlock Price, Unlock Discount
     ["price"],              # Get e-Price, Get Today's Price, Out the Door Price
+    ["ask"],               # Ask About This Vehicle, Ask a Question
+    ["detail"],            # Get More Details (opens an inquiry form)
     ["contact"],            # Contact Us (last: often a general page)
 ]
 

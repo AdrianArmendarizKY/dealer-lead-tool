@@ -87,6 +87,75 @@ def words_pattern(words):
 CLICKABLE = "button, a, [role='button'], input[type='button'], input[type='submit']"
 
 
+def click_element(element):
+    """Click like a user. If something covers the element (a sticky bar or a chat
+    bubble) and blocks the click, run the element's own click action directly."""
+    try:
+        element.click(timeout=3000)
+        return True
+    except Exception:
+        pass
+    try:
+        element.evaluate("el => el.click()")
+        return True
+    except Exception:
+        return False
+
+
+CLICK_TEXT_JS = """
+(words) => {
+    document.querySelectorAll('[data-claude-lead]').forEach(e => e.removeAttribute('data-claude-lead'));
+    const lc = words.map(w => w.toLowerCase());
+    const isWordChar = (c) => /[a-z0-9]/.test(c);
+    const hasWord = (t, w) => {
+        let i = t.indexOf(w);
+        while (i !== -1) {
+            if (i === 0 || !isWordChar(t[i - 1])) return true;
+            i = t.indexOf(w, i + 1);
+        }
+        return false;
+    };
+    const matches = (t) => {
+        t = (t || '').toLowerCase();
+        return lc.every(w => hasWord(t, w));
+    };
+    const visible = (el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        const s = getComputedStyle(el);
+        return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0;
+    };
+    const clickableish = (el) => {
+        if (!el) return false;
+        if (el.tagName === 'BUTTON' || el.tagName === 'A') return true;
+        const role = el.getAttribute('role');
+        if (role === 'button' || role === 'link') return true;
+        if (el.hasAttribute('onclick')) return true;
+        try { if (getComputedStyle(el).cursor === 'pointer') return true; } catch (e) {}
+        return false;
+    };
+    let best = null, bestLen = 1e9;
+    for (const el of document.querySelectorAll("button, a, [role], [onclick], div, span, li, p")) {
+        if (!visible(el)) continue;
+        const t = (el.innerText || '').trim();
+        if (!t || t.length > 60 || !matches(t)) continue;
+        let target = el;
+        if (!clickableish(target)) {
+            let n = el, lv = 0;
+            while (n && n !== document.body && lv < 4) {
+                if (clickableish(n)) { target = n; break; }
+                n = n.parentElement; lv++;
+            }
+        }
+        if (!clickableish(target)) continue;
+        if (t.length < bestLen) { best = target; bestLen = t.length; }
+    }
+    if (best) { best.setAttribute('data-claude-lead', '1'); return true; }
+    return false;
+}
+"""
+
+
 def click_phrase(page, phrase):
     """Click the first visible button or link whose name or text contains the phrase.
     Tries the browser's button/link roles first, then falls back to matching visible
@@ -107,13 +176,67 @@ def click_phrase(page, phrase):
         for index in range(count):
             candidate = candidates.nth(index)
             try:
-                if candidate.is_visible():
-                    candidate.click(timeout=3000)
+                if not candidate.is_visible():
+                    continue
+                # Real buttons have short labels. Long sentences are usually AI-chat
+                # suggestions ("Can I get a quote on...?") that open a chat, not a form.
+                if len(candidate.inner_text(timeout=1000).strip()) > 40:
+                    continue
+                if click_element(candidate):
                     page.wait_for_timeout(config.SHORT_WAIT_MS)
                     return True
             except Exception:
                 continue
+    # Fallback: many sites style <div>/<span> as buttons (no button role), which the
+    # role/CLICKABLE searches above can't see. Match by visible text and click it.
+    try:
+        if page.evaluate(CLICK_TEXT_JS, words):
+            if not click_element(page.locator("[data-claude-lead='1']").first):
+                return False
+            page.wait_for_timeout(config.SHORT_WAIT_MS)
+            page.eval_on_selector_all(
+                "[data-claude-lead]",
+                "els => els.forEach(e => e.removeAttribute('data-claude-lead'))")
+            return True
+    except Exception:
+        pass
     return False
+
+
+FORM_LINK_JS = """(exclude) => {
+    document.querySelectorAll('[data-claude-formlink]').forEach(e => e.removeAttribute('data-claude-formlink'));
+    let n = 0;
+    for (const el of document.querySelectorAll('a[href], button[href], [data-href]')) {
+        const h = (el.getAttribute('href') || el.getAttribute('data-href') || '').toLowerCase();
+        if (!h.includes('form')) continue;
+        if (exclude.some(w => h.includes(w))) continue;  // skip finance, trade-in, service...
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) continue;
+        el.setAttribute('data-claude-formlink', String(n++));
+        if (n >= 3) break;
+    }
+    return n;
+}"""
+
+
+def try_form_links(page, vehicle_url):
+    """Last resort for buttons whose label is a picture: click links/buttons whose
+    address points at a form (e.g. Dealer.com's /e-price-form.htm) and look for a form."""
+    if page.url != vehicle_url:
+        open_page(page, vehicle_url)
+    count = page.evaluate(FORM_LINK_JS, config.EXCLUDE_WORDS)
+    for index in range(count):
+        if page.url != vehicle_url:
+            open_page(page, vehicle_url)
+            page.evaluate(FORM_LINK_JS, config.EXCLUDE_WORDS)
+        target = page.locator(f"[data-claude-formlink='{index}']").first
+        if not click_element(target):
+            continue
+        page.wait_for_timeout(config.SHORT_WAIT_MS)
+        form = find_lead_form(page)
+        if form:
+            return form
+    return None
 
 
 def open_lead_form(page, vin):
@@ -124,16 +247,22 @@ def open_lead_form(page, vin):
 
     vehicle_url = page.url
     for words in config.LEAD_BUTTON_WORDS:
+        # Start each attempt from a clean page: a previous click may have opened a
+        # modal/overlay (a concierge menu or chat) that Escape won't reliably close.
+        if page.url != vehicle_url:
+            open_page(page, vehicle_url)
         if not click_phrase(page, words):
             continue
-        # If the button left this car's page for a general page, go back and try another
-        if page.url != vehicle_url and vin and vin.lower() not in page.url.lower():
-            open_page(page, vehicle_url)
+        # If the button left this car's page for a general page, reset and try another
+        if page.url != vehicle_url and (not vin or vin.lower() not in page.url.lower()):
             continue
         form = find_lead_form(page)
         if form:
             return form, f'opened with a button matching "{' '.join(words)}"'
-        page.keyboard.press("Escape")  # close a pop-up that had no usable form
+        open_page(page, vehicle_url)  # reload to clear any modal before the next try
+    form = try_form_links(page, vehicle_url)
+    if form:
+        return form, "opened with a button that links to a form"
     return None, "no lead form found"
 
 

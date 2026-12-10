@@ -7,15 +7,26 @@ import config
 from helpers import find_vins, open_page
 
 
+LINKS_JS = """links => links.map(a => ({
+    text: (a.textContent || '') + ' ' + (a.getAttribute('aria-label') || '') + ' ' + (a.title || ''),
+    href: a.href
+}))"""
+
+
 def collect_links(page):
-    """Get the text and address of every link, including hidden menu links."""
-    return page.eval_on_selector_all(
-        "a[href]",
-        """links => links.map(a => ({
-            text: (a.textContent || '') + ' ' + (a.getAttribute('aria-label') || '') + ' ' + (a.title || ''),
-            href: a.href
-        }))""",
-    )
+    """Get the text and address of every link, including hidden menu links.
+    If the page navigates while we're reading (a late redirect), wait and read once more."""
+    for attempt in range(2):
+        try:
+            return page.eval_on_selector_all("a[href]", LINKS_JS)
+        except Exception:
+            if attempt == 1:
+                return []
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=10000)
+            except Exception:
+                pass
+    return []
 
 
 def same_site(url, home_url):

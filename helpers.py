@@ -64,9 +64,17 @@ def dismiss_popups(page):
     return clicked
 
 
-def open_page(page, url):
-    """Go to a URL, give its JavaScript time to build the page, then clear pop-ups."""
-    response = page.goto(url, wait_until="domcontentloaded")
+def open_page(page, url, attempts=2):
+    """Go to a URL, give its JavaScript time to build the page, then clear pop-ups.
+    A slow site gets one retry before we give up."""
+    for attempt in range(attempts):
+        try:
+            response = page.goto(url, wait_until="domcontentloaded")
+            break
+        except Exception:
+            if attempt == attempts - 1:
+                raise
+            page.wait_for_timeout(2000)
     try:
         page.wait_for_load_state("networkidle", timeout=10000)
     except Exception:
