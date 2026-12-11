@@ -3,6 +3,7 @@ Stage 4: on the vehicle details page, find the lead form, fill it with the
 test contact, submit it, and check whether the site confirmed the submission.
 """
 import re
+from urllib.parse import urlparse
 
 import config
 from helpers import open_page
@@ -25,9 +26,15 @@ CONSENT_WORDS = re.compile(r"agree|consent|terms|privacy|acknowledge", re.IGNORE
 # Optional opt-ins the test contact must NOT be signed up for
 MARKETING_WORDS = re.compile(r"marketing|promotional|newsletter|text message|sms|subscribe|special offers",
                              re.IGNORECASE)
-SUBMIT_WORDS = re.compile(r"submit|send|request|get|check|confirm|contact|inquire|enquir|unlock|verify|avail",
+SUBMIT_WORDS = re.compile(r"submit|send|request|get|check|confirm|contact|inquire|enquir|unlock|verify|avail"
+                          r"|ask|question",
                           re.IGNORECASE)
 SKIP_BUTTON_WORDS = re.compile(r"close|cancel|back|reset|clear", re.IGNORECASE)
+PROMO_BUTTON = re.compile("|".join(config.PROMO_BUTTON_WORDS), re.IGNORECASE)
+# Page tools that look like buttons but never open an inquiry form
+OPENER_SKIP = re.compile(r"track price|share|print|compare", re.IGNORECASE)
+# Form addresses the form-link fallback must never follow
+FORM_LINK_EXCLUDE = config.EXCLUDE_WORDS + ["friend", "share", "print"]
 CONFIRM_URL = re.compile(r"thank|confirm|success", re.IGNORECASE)
 ERROR_WORDS = re.compile(r"required|invalid|please enter|please provide|not valid", re.IGNORECASE)
 
@@ -58,6 +65,16 @@ def looks_like_lead_form(form):
         return False
     if any(word in text + " " + hints for word in SKIP_FORM_WORDS):
         return False
+    # Promo/tool forms often put their giveaway in a heading just above the <form>,
+    # so also read the surrounding panel, but only if it is form-sized, not the whole page
+    try:
+        panel = form.locator("xpath=..").inner_text(timeout=2000).lower()
+    except Exception:
+        panel = ""
+    if len(panel) > 3000:
+        panel = ""
+    if any(phrase in text + " " + panel for phrase in config.PROMO_FORM_WORDS):
+        return False
     return "name" in hints or "name" in text or "phone" in hints or "tel" in hints
 
 
@@ -75,7 +92,9 @@ def find_lead_form(page):
                 if not email.is_visible():
                     continue
                 form = container_for(email)
-                if form and looks_like_lead_form(form):
+                # A usable lead form asks for a name/phone AND has a real submit button.
+                # Promo and tool forms (rewards, payment calculators...) are skipped.
+                if form and looks_like_lead_form(form) and find_submit_button(form):
                     return form
             except Exception:
                 continue
@@ -144,6 +163,7 @@ CLICK_TEXT_JS = """
         if (!visible(el)) continue;
         const t = (el.innerText || '').trim();
         if (!t || t.length > 60 || !matches(t)) continue;
+        if (/track price|share|print|compare/i.test(t)) continue;  // page tools, not lead buttons
         let target = el;
         if (!clickableish(target)) {
             let n = el, lv = 0;
@@ -187,6 +207,8 @@ def click_phrase(page, phrase):
                 # suggestions ("Can I get a quote on...?") that open a chat, not a form.
                 if len(candidate.inner_text(timeout=1000).strip()) > 40:
                     continue
+                if OPENER_SKIP.search(candidate.inner_text(timeout=1000)):
+                    continue
                 if click_element(candidate):
                     page.wait_for_timeout(config.SHORT_WAIT_MS)
                     return True
@@ -224,20 +246,25 @@ FORM_LINK_JS = """(exclude) => {
 }"""
 
 
-def try_form_links(page, vehicle_url):
+def try_form_links(page, vehicle_url, vin=None):
     """Last resort for buttons whose label is a picture: click links/buttons whose
     address points at a form (e.g. Dealer.com's /e-price-form.htm) and look for a form."""
     if page.url != vehicle_url:
         open_page(page, vehicle_url)
-    count = page.evaluate(FORM_LINK_JS, config.EXCLUDE_WORDS)
+    count = page.evaluate(FORM_LINK_JS, FORM_LINK_EXCLUDE)
     for index in range(count):
         if page.url != vehicle_url:
             open_page(page, vehicle_url)
-            page.evaluate(FORM_LINK_JS, config.EXCLUDE_WORDS)
+            page.evaluate(FORM_LINK_JS, FORM_LINK_EXCLUDE)
         target = page.locator(f"[data-claude-formlink='{index}']").first
         if not click_element(target):
             continue
         page.wait_for_timeout(config.SHORT_WAIT_MS)
+        # A form link may open a new page. Keep it only if that page is about THIS car
+        # (a site-wide "Contact Us" page is not an inquiry about the vehicle).
+        if (page.url.split("#")[0] != vehicle_url.split("#")[0]
+                and not tied_to_vehicle(page.url, vehicle_url, vin)):
+            continue
         form = find_lead_form(page)
         if form:
             return form
@@ -253,39 +280,55 @@ def reset_page(page, url):
         return False
 
 
+def tied_to_vehicle(url, vehicle_url, vin):
+    """True if a page we navigated to is still about this car: its address carries the
+    VIN, or a long ID (with digits) from the vehicle page's own address, like the
+    item ID that Dealer.com puts in its form links."""
+    low = (url or "").lower()
+    if vin and vin.lower() in low:
+        return True
+    ids = [token for token in re.findall(r"[a-z0-9]{12,}", urlparse(vehicle_url).path.lower())
+           if any(ch.isdigit() for ch in token)]
+    return any(token in low for token in ids)
+
+
 def open_lead_form(page, vin):
-    """Return (form, how_it_was_found), or (None, reason)."""
+    """Return (form, how_it_was_found), or (None, reason).
+
+    Order: a form already on the page; buttons matching LEAD_BUTTON_WORDS; links whose
+    address points at a form for this car; and only then the last-resort buttons
+    (LAST_RESORT_BUTTON_WORDS, e.g. Request a Test Drive)."""
     form = find_lead_form(page)
     if form:
         return form, "form already on page"
 
     vehicle_url = page.url
-    stalled = False
-    for words in config.LEAD_BUTTON_WORDS:
+    steps = list(config.LEAD_BUTTON_WORDS) + [None] + list(config.LAST_RESORT_BUTTON_WORDS)
+    for words in steps:
         # Start each attempt from a clean page: a previous click may have opened a
         # modal/overlay (a concierge menu or chat) that Escape won't reliably close.
         if page.url != vehicle_url and not reset_page(page, vehicle_url):
-            stalled = True
-            break
+            return None, "vehicle page stopped responding while trying buttons"
+
+        if words is None:  # between the normal words and the last resorts
+            try:
+                form = try_form_links(page, vehicle_url, vin)
+            except Exception:
+                form = None
+            if form:
+                return form, "opened with a button that links to a form"
+            continue
+
         if not click_phrase(page, words):
             continue
         # If the button left this car's page for a general page, reset and try another
-        if page.url != vehicle_url and (not vin or vin.lower() not in page.url.lower()):
+        if page.url != vehicle_url and not tied_to_vehicle(page.url, vehicle_url, vin):
             continue
         form = find_lead_form(page)
         if form:
-            return form, f'opened with a button matching "{' '.join(words)}"'
+            return form, 'opened with a button matching "' + " ".join(words) + '"'
         if not reset_page(page, vehicle_url):  # reload to clear any modal before the next try
-            stalled = True
-            break
-    if stalled:
-        return None, "vehicle page stopped responding while trying buttons"
-    try:
-        form = try_form_links(page, vehicle_url)
-    except Exception:
-        form = None
-    if form:
-        return form, "opened with a button that links to a form"
+            return None, "vehicle page stopped responding while trying buttons"
     return None, "no lead form found"
 
 
@@ -412,13 +455,22 @@ def find_submit_button(form):
     except Exception:
         pass
     for scope in scopes:
-        for locator in (scope.locator("button[type='submit'], input[type='submit']"),
-                        scope.get_by_role("button", name=SUBMIT_WORDS)):
+        locators = [scope.locator("button[type='submit'], input[type='submit']"),
+                    scope.get_by_role("button", name=SUBMIT_WORDS)]
+        if scope is form:  # inside the form itself, also accept <a>/<div> buttons by wording
+            locators.append(scope.locator(CLICKABLE).filter(has_text=SUBMIT_WORDS))
+        for locator in locators:
             try:
                 for index in range(min(locator.count(), 5)):
                     button = locator.nth(index)
-                    if button.is_visible() and not SKIP_BUTTON_WORDS.search(button_label(button)):
-                        return button
+                    if not button.is_visible():
+                        continue
+                    label = button_label(button)
+                    # Skip close/cancel buttons, and promo or tool buttons ("Claim",
+                    # "Get Your Reward", "Show My Payments") that belong to other forms
+                    if SKIP_BUTTON_WORDS.search(label) or PROMO_BUTTON.search(label):
+                        continue
+                    return button
             except Exception:
                 continue
     return None

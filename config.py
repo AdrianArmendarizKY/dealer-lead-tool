@@ -85,6 +85,26 @@ LEAD_BUTTON_WORDS = [
     ["contact"],            # Contact Us (last: often a general page)
 ]
 
+# Tried only after everything else (including links to a form page) fails:
+# a lead about this car, but not a plain inquiry
+LAST_RESORT_BUTTON_WORDS = [
+    ["test", "drive"],      # Request a Test Drive
+]
+
+# Submit-button words that mark a PROMO or TOOL form, not a vehicle inquiry
+# (reward/gift offers, payment calculators, shipping quotes, credit/trade tools).
+# A form whose submit button says one of these is skipped.
+PROMO_BUTTON_WORDS = ["claim", "reward", "gift", "bonus", "payment", "shipp",
+                      "qualif", "approv", "credit", "started", "calculat",
+                      "trade", "apprais"]
+
+# Phrases in a form's own text or heading that mark a promo or tool form
+# (kept narrow on purpose: plain words like "shipping" or "trade" also appear
+# in normal inquiry forms and fine print)
+PROMO_FORM_WORDS = ["get it shipped", "shipping quote", "shipping cost",
+                    "reward card", "gift card", "bonus offer", "sweepstakes",
+                    "friend's", "claim", "coupon"]
+
 # Text that means the dealership received the inquiry
 CONFIRMATION_TEXT = [
     "thank you", "thanks for", "we have received", "we've received",
