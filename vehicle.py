@@ -101,7 +101,7 @@ CLICK_INTO_VEHICLE_JS = """
     // Nearest clickable ancestor (the card is usually clickable)
     let node = target, levels = 0;
     while (node && node !== document.body && levels < 12) {
-        if (isClickable(node)) { node.setAttribute('data-claude-vehicle', '1'); return true; }
+        if (isClickable(node)) { node.setAttribute('data-leadtool-vehicle', '1'); return true; }
         node = node.parentElement; levels++;
     }
 
@@ -109,7 +109,7 @@ CLICK_INTO_VEHICLE_JS = """
     let card = target;
     for (let i = 0; i < 5 && card.parentElement && card.parentElement !== document.body; i++) card = card.parentElement;
     for (const c of card.querySelectorAll("a[href], button, [role='button'], [role='link'], [onclick]")) {
-        if (isClickable(c)) { c.setAttribute('data-claude-vehicle', '1'); return true; }
+        if (isClickable(c)) { c.setAttribute('data-leadtool-vehicle', '1'); return true; }
     }
 
     // Last resort: mark a card-sized block and let the click fire its JS handler
@@ -117,7 +117,7 @@ CLICK_INTO_VEHICLE_JS = """
     while (big && big !== document.body && lvl2 < 10) {
         const r = big.getBoundingClientRect();
         if (r.height >= 150 && r.width >= 150 && r.width <= window.innerWidth * 0.9) {
-            big.setAttribute('data-claude-vehicle', '1');
+            big.setAttribute('data-leadtool-vehicle', '1');
             return true;
         }
         big = big.parentElement; lvl2++;
@@ -131,8 +131,8 @@ def clear_markers(page):
     """Remove vehicle markers left over from a previous attempt."""
     try:
         page.eval_on_selector_all(
-            "[data-claude-vehicle]",
-            "els => els.forEach(e => e.removeAttribute('data-claude-vehicle'))",
+            "[data-leadtool-vehicle]",
+            "els => els.forEach(e => e.removeAttribute('data-leadtool-vehicle'))",
         )
     except Exception:
         pass
@@ -172,7 +172,7 @@ def best_vehicle_link(page, base_url):
 
 
 TILE_JS = """() => {
-    document.querySelectorAll('[data-claude-tile]').forEach(e => e.removeAttribute('data-claude-tile'));
+    document.querySelectorAll('[data-leadtool-tile]').forEach(e => e.removeAttribute('data-leadtool-tile'));
     const clickable = (el) => {
         if (el.tagName === 'A' || el.tagName === 'BUTTON') return true;
         const role = el.getAttribute('role');
@@ -217,7 +217,7 @@ TILE_JS = """() => {
     const all = Array.from(found);
     const list = all.filter(el => !all.some(o => o !== el && o.contains(el)));
     list.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
-    list.slice(0, 6).forEach((el, i) => el.setAttribute('data-claude-tile', String(i)));
+    list.slice(0, 6).forEach((el, i) => el.setAttribute('data-leadtool-tile', String(i)));
     return Math.min(list.length, 6);
 }"""
 
@@ -231,7 +231,7 @@ def open_vehicle_by_tile(page, listing_url):
     print(f"    Stage 3: no VINs shown on the tiles; trying {count} photo tiles", flush=True)
     for index in range(count):
         start_url = page.url
-        target = page.locator(f"[data-claude-tile='{index}']").first
+        target = page.locator(f"[data-leadtool-tile='{index}']").first
         try:
             target.click(timeout=5000)
         except Exception:
@@ -283,7 +283,7 @@ def open_vehicle_by_click(page, inventory_url):
             if not page.evaluate(CLICK_INTO_VEHICLE_JS, vin):
                 continue
             try:
-                page.locator("[data-claude-vehicle='1']").first.click(timeout=5000)
+                page.locator("[data-leadtool-vehicle='1']").first.click(timeout=5000)
             except Exception:
                 open_page(page, current_url)
                 continue

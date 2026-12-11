@@ -32,7 +32,7 @@ def main():
 
         if marked:
             info = page.evaluate("""() => {
-                const el = document.querySelector("[data-claude-vehicle='1']");
+                const el = document.querySelector("[data-leadtool-vehicle='1']");
                 if (!el) return null;
                 return {tag: el.tagName, href: el.getAttribute('href'),
                         role: el.getAttribute('role'), onclick: el.hasAttribute('onclick'),
@@ -43,7 +43,7 @@ def main():
             print("Marked element:", json.dumps(info, indent=2))
             before = page.url
             try:
-                page.locator("[data-claude-vehicle='1']").first.click(timeout=4000)
+                page.locator("[data-leadtool-vehicle='1']").first.click(timeout=4000)
                 print("Clicked OK")
             except Exception as e:
                 print("Click failed:", e)

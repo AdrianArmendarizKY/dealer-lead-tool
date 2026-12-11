@@ -23,7 +23,7 @@ def describe_candidate(page, words):
             pass
     try:
         if page.evaluate(lead_form.CLICK_TEXT_JS, words):
-            txt = page.locator("[data-claude-lead='1']").first.inner_text(timeout=1000)
+            txt = page.locator("[data-leadtool-lead='1']").first.inner_text(timeout=1000)
             return "text-fallback", txt.strip().replace("\n", " ")[:60]
     except Exception:
         pass

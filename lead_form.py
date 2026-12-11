@@ -128,7 +128,7 @@ def click_element(element):
 
 CLICK_TEXT_JS = """
 (words) => {
-    document.querySelectorAll('[data-claude-lead]').forEach(e => e.removeAttribute('data-claude-lead'));
+    document.querySelectorAll('[data-leadtool-lead]').forEach(e => e.removeAttribute('data-leadtool-lead'));
     const lc = words.map(w => w.toLowerCase());
     const isWordChar = (c) => /[a-z0-9]/.test(c);
     const hasWord = (t, w) => {
@@ -175,7 +175,7 @@ CLICK_TEXT_JS = """
         if (!clickableish(target)) continue;
         if (t.length < bestLen) { best = target; bestLen = t.length; }
     }
-    if (best) { best.setAttribute('data-claude-lead', '1'); return true; }
+    if (best) { best.setAttribute('data-leadtool-lead', '1'); return true; }
     return false;
 }
 """
@@ -218,12 +218,12 @@ def click_phrase(page, phrase):
     # role/CLICKABLE searches above can't see. Match by visible text and click it.
     try:
         if page.evaluate(CLICK_TEXT_JS, words):
-            if not click_element(page.locator("[data-claude-lead='1']").first):
+            if not click_element(page.locator("[data-leadtool-lead='1']").first):
                 return False
             page.wait_for_timeout(config.SHORT_WAIT_MS)
             page.eval_on_selector_all(
-                "[data-claude-lead]",
-                "els => els.forEach(e => e.removeAttribute('data-claude-lead'))")
+                "[data-leadtool-lead]",
+                "els => els.forEach(e => e.removeAttribute('data-leadtool-lead'))")
             return True
     except Exception:
         pass
@@ -231,7 +231,7 @@ def click_phrase(page, phrase):
 
 
 FORM_LINK_JS = """(exclude) => {
-    document.querySelectorAll('[data-claude-formlink]').forEach(e => e.removeAttribute('data-claude-formlink'));
+    document.querySelectorAll('[data-leadtool-formlink]').forEach(e => e.removeAttribute('data-leadtool-formlink'));
     let n = 0;
     for (const el of document.querySelectorAll('a[href], button[href], [data-href]')) {
         const h = (el.getAttribute('href') || el.getAttribute('data-href') || '').toLowerCase();
@@ -239,7 +239,7 @@ FORM_LINK_JS = """(exclude) => {
         if (exclude.some(w => h.includes(w))) continue;  // skip finance, trade-in, service...
         const r = el.getBoundingClientRect();
         if (r.width < 2 || r.height < 2) continue;
-        el.setAttribute('data-claude-formlink', String(n++));
+        el.setAttribute('data-leadtool-formlink', String(n++));
         if (n >= 3) break;
     }
     return n;
@@ -256,7 +256,7 @@ def try_form_links(page, vehicle_url, vin=None):
         if page.url != vehicle_url:
             open_page(page, vehicle_url)
             page.evaluate(FORM_LINK_JS, FORM_LINK_EXCLUDE)
-        target = page.locator(f"[data-claude-formlink='{index}']").first
+        target = page.locator(f"[data-leadtool-formlink='{index}']").first
         if not click_element(target):
             continue
         page.wait_for_timeout(config.SHORT_WAIT_MS)
