@@ -1,0 +1,32 @@
+[
+  {
+    "homepage": "https://www.bettenhausencdjr.com",
+    "inventory_page": "https://www.bettenhausencdjr.com/new-vehicles/",
+    "vehicle_page": "https://www.bettenhausencdjr.com/inventory/new-2027-chrysler-pacifica-select-fwd-passenger-van-2c4rc1bg6vr609167/",
+    "vin": "2C4RC1BG6VR609167",
+    "submitted": true,
+    "confirmed": false,
+    "stage_reached": "submitted",
+    "error": null,
+    "blocked": null,
+    "form_found": true,
+    "confirmation": "possible form error: \"te customer reviews get directions please enter an address to 8355 w. 159th street - tinley park, il 60477 get directions contact us\"; a CAPTCHA is on the page; server answered 204 but nothing appeared on screen",
+    "note": "opened with a button matching \"avail\"; filled: first_name, last_name, phone, email, zip",
+    "submit_button": "Check Availability"
+  },
+  {
+    "homepage": "https://www.kengarffhondadowntown.com",
+    "inventory_page": "https://www.kengarffhondadowntown.com/new-vehicles/",
+    "vehicle_page": "https://www.kengarffhondadowntown.com/inventory/new-2026-honda-ridgeline-trailsport-awd-crew-cab-pickup-5fpyk3f62tb021276/",
+    "vin": "5FPYK3F62TB021276",
+    "submitted": true,
+    "confirmed": true,
+    "stage_reached": "confirmed",
+    "error": null,
+    "blocked": null,
+    "form_found": true,
+    "confirmation": "redirected to https://www.kengarffhondadowntown.com/thank-you/?di_lead_guid=afd436c5-7c65-4532-83f2-63f59e8f8954&di_lead_id=9056&et=cydsmepzwy1lakjo8wr3&type=new",
+    "note": "opened with a button matching \"avail\"; filled: first_name, last_name, email, phone, dropdown, zip, message",
+    "submit_button": "Verify Availability"
+  }
+]
